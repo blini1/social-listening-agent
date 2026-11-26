@@ -43,6 +43,16 @@ class StoreListenRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'keywords.*' => 'keyword',
+        ];
+    }
+
+    /**
      * @return list<string>
      */
     private function keywords(): array

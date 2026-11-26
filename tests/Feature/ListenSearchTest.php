@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Listen;
 use App\Models\Mention;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -77,6 +79,75 @@ class ListenSearchTest extends TestCase
             ->assertRedirect(route('listening.index'));
 
         $this->assertTrue(Mention::query()->first()->sensitive);
+    }
+
+    public function test_keywords_are_searched_with_or(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response(['posts' => []]),
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('listening.store'), [
+                'life_event' => 'baby',
+                'keywords' => 'just had a baby, newborn',
+            ]);
+
+        Http::assertSent(function (Request $request): bool {
+            return $request['q'] === '"just had a baby" || "newborn"';
+        });
+    }
+
+    public function test_a_post_found_again_by_a_loss_search_becomes_sensitive(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response([
+                'posts' => [$this->blueskyPost('Thinking about my dad today.', 'ghi')],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'baby',
+            'keywords' => 'newborn',
+        ]);
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'loss',
+        ]);
+
+        $this->assertSame(1, Mention::query()->count());
+        $this->assertTrue(Mention::query()->first()->sensitive);
+    }
+
+    public function test_a_failed_search_shows_an_error_and_keeps_nothing(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response([], 500),
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('listening.store'), [
+                'life_event' => 'baby',
+                'keywords' => 'newborn',
+            ])
+            ->assertSessionHasErrors('keywords');
+
+        $this->assertSame(0, Listen::query()->count());
+    }
+
+    public function test_a_keyword_that_is_too_long_is_rejected(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->post(route('listening.store'), [
+                'keywords' => str_repeat('a', 81),
+            ])
+            ->assertSessionHasErrors([
+                'keywords.0' => 'The keyword field must not be greater than 80 characters.',
+            ]);
+
+        $this->assertSame(0, Listen::query()->count());
     }
 
     /**

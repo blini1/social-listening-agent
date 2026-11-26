@@ -18,7 +18,7 @@ class BlueskyListener
     {
         $query = collect($keywords)
             ->map(fn (string $keyword): string => '"'.str_replace('"', '', $keyword).'"')
-            ->implode(' OR ');
+            ->implode(' || ');
 
         $response = Http::baseUrl('https://api.bsky.app/xrpc')
             ->acceptJson()

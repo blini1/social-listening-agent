@@ -58,6 +58,13 @@ function postedOn(value: string | null): string {
 
     return new Date(value).toLocaleString();
 }
+
+function keywordError(errors: Record<string, string>): string | undefined {
+    return (
+        errors.keywords ??
+        Object.entries(errors).find(([key]) => key.startsWith('keywords.'))?.[1]
+    );
+}
 </script>
 
 <template>
@@ -102,7 +109,7 @@ function postedOn(value: string | null): string {
                     placeholder="just had a baby, newborn"
                     required
                 />
-                <InputError :message="errors.keywords" />
+                <InputError :message="keywordError(errors)" />
             </div>
 
             <div>

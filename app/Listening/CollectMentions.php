@@ -15,6 +15,8 @@ class CollectMentions
         $saved = 0;
 
         foreach ($this->listener->search(array_values($listen->keywords)) as $post) {
+            $sensitive = $this->isSensitive($listen, $post['body']);
+
             $mention = Mention::query()->firstOrCreate(
                 [
                     'user_id' => $listen->user_id,
@@ -28,12 +30,14 @@ class CollectMentions
                     'body' => $post['body'],
                     'url' => $post['url'],
                     'posted_at' => $post['posted_at'],
-                    'sensitive' => $this->isSensitive($listen, $post['body']),
+                    'sensitive' => $sensitive,
                 ],
             );
 
             if ($mention->wasRecentlyCreated) {
                 $saved++;
+            } elseif ($sensitive && ! $mention->sensitive) {
+                $mention->update(['sensitive' => true]);
             }
         }
 
