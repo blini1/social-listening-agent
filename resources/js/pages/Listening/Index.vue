@@ -79,11 +79,15 @@ function postedOn(value: string | null): string {
                 <select
                     id="life_event"
                     name="life_event"
-                    class="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     @change="fillKeywords"
                 >
                     <option value="">Custom keywords</option>
-                    <option v-for="pack in packs" :key="pack.value" :value="pack.value">
+                    <option
+                        v-for="pack in packs"
+                        :key="pack.value"
+                        :value="pack.value"
+                    >
                         {{ pack.label }}
                     </option>
                 </select>
@@ -109,7 +113,10 @@ function postedOn(value: string | null): string {
         <section class="grid gap-3">
             <h2 class="text-sm font-medium">Saved posts</h2>
 
-            <p v-if="mentions.length === 0" class="text-sm text-muted-foreground">
+            <p
+                v-if="mentions.length === 0"
+                class="text-sm text-muted-foreground"
+            >
                 No posts yet.
             </p>
 
@@ -120,8 +127,12 @@ function postedOn(value: string | null): string {
             >
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                     <span class="font-medium">{{ mention.author_name }}</span>
-                    <span class="text-muted-foreground">@{{ mention.author_handle }}</span>
-                    <span class="text-muted-foreground">{{ mention.platform }}</span>
+                    <span class="text-muted-foreground"
+                        >@{{ mention.author_handle }}</span
+                    >
+                    <span class="text-muted-foreground">{{
+                        mention.platform
+                    }}</span>
                     <span
                         v-if="mention.sensitive"
                         class="rounded-md bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
@@ -132,9 +143,18 @@ function postedOn(value: string | null): string {
 
                 <p class="text-sm">{{ mention.body }}</p>
 
-                <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                    <span v-if="mention.posted_at">{{ postedOn(mention.posted_at) }}</span>
-                    <a :href="mention.url" class="underline" target="_blank" rel="noreferrer">
+                <div
+                    class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+                >
+                    <span v-if="mention.posted_at">{{
+                        postedOn(mention.posted_at)
+                    }}</span>
+                    <a
+                        :href="mention.url"
+                        class="underline"
+                        target="_blank"
+                        rel="noreferrer"
+                    >
                         Open post
                     </a>
                 </div>
