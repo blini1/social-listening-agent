@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { Form, Head } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import ListenController from '@/actions/App/Http/Controllers/ListenController';
+import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { index } from '@/routes/listening';
+
+type Pack = {
+    value: string;
+    label: string;
+    keywords: string[];
+};
+
+type Mention = {
+    id: number;
+    author_name: string;
+    author_handle: string;
+    body: string;
+    url: string;
+    platform: string;
+    sensitive: boolean;
+    posted_at: string | null;
+};
+
+const props = defineProps<{
+    packs: Pack[];
+    mentions: Mention[];
+}>();
+
+const keywords = ref('');
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            {
+                title: 'Listening',
+                href: index(),
+            },
+        ],
+    },
+});
+
+function fillKeywords(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    const pack = props.packs.find((item) => item.value === value);
+
+    keywords.value = pack ? pack.keywords.join(', ') : '';
+}
+
+function postedOn(value: string | null): string {
+    if (!value) {
+        return '';
+    }
+
+    return new Date(value).toLocaleString();
+}
+</script>
+
+<template>
+    <Head title="Listening" />
+
+    <div class="flex h-full flex-1 flex-col gap-6 p-4">
+        <Heading
+            title="Listening"
+            description="Search public posts and save them."
+        />
+
+        <Form
+            v-bind="ListenController.store.form()"
+            class="grid max-w-2xl gap-4"
+            v-slot="{ errors, processing }"
+        >
+            <div class="grid gap-2">
+                <Label for="life_event">Life event</Label>
+                <select
+                    id="life_event"
+                    name="life_event"
+                    class="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    @change="fillKeywords"
+                >
+                    <option value="">Custom keywords</option>
+                    <option v-for="pack in packs" :key="pack.value" :value="pack.value">
+                        {{ pack.label }}
+                    </option>
+                </select>
+            </div>
+
+            <div class="grid gap-2">
+                <Label for="keywords">Keywords</Label>
+                <Input
+                    id="keywords"
+                    v-model="keywords"
+                    name="keywords"
+                    placeholder="just had a baby, newborn"
+                    required
+                />
+                <InputError :message="errors.keywords" />
+            </div>
+
+            <div>
+                <Button type="submit" :disabled="processing">Search</Button>
+            </div>
+        </Form>
+
+        <section class="grid gap-3">
+            <h2 class="text-sm font-medium">Saved posts</h2>
+
+            <p v-if="mentions.length === 0" class="text-sm text-muted-foreground">
+                No posts yet.
+            </p>
+
+            <article
+                v-for="mention in mentions"
+                :key="mention.id"
+                class="grid gap-2 rounded-xl border p-4"
+            >
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <span class="font-medium">{{ mention.author_name }}</span>
+                    <span class="text-muted-foreground">@{{ mention.author_handle }}</span>
+                    <span class="text-muted-foreground">{{ mention.platform }}</span>
+                    <span
+                        v-if="mention.sensitive"
+                        class="rounded-md bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                    >
+                        Sensitive
+                    </span>
+                </div>
+
+                <p class="text-sm">{{ mention.body }}</p>
+
+                <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span v-if="mention.posted_at">{{ postedOn(mention.posted_at) }}</span>
+                    <a :href="mention.url" class="underline" target="_blank" rel="noreferrer">
+                        Open post
+                    </a>
+                </div>
+            </article>
+        </section>
+    </div>
+</template>
