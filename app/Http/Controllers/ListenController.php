@@ -25,10 +25,11 @@ class ListenController extends Controller
             ])->values(),
             'mentions' => $request->user()
                 ->mentions()
+                ->with('suggestion:id,mention_id,body,status')
                 ->latest('posted_at')
                 ->latest('id')
                 ->limit(50)
-                ->get(),
+                ->get(['id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'posted_at']),
         ]);
     }
 

@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Enums\SuggestionStatus;
 use App\Models\Listen;
 use App\Models\Mention;
+use App\Models\Suggestion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ListenSearchTest extends TestCase
@@ -18,7 +21,7 @@ class ListenSearchTest extends TestCase
     {
         Http::fake([
             'api.bsky.app/*' => Http::response([
-                'posts' => [$this->blueskyPost('We brought the baby home today.', 'abc')],
+                'posts' => [$this->blueskyPost('We just had a baby last night.', 'abc')],
             ]),
         ]);
 
@@ -38,6 +41,36 @@ class ListenSearchTest extends TestCase
         $this->assertSame('Sara Kola', $mention->author_name);
         $this->assertSame('https://bsky.app/profile/sara.kola/post/abc', $mention->url);
         $this->assertFalse($mention->sensitive);
+        $this->assertSame(
+            'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+            $mention->suggestion->body,
+        );
+        $this->assertSame('new', $mention->suggestion->status->value);
+
+        $this->actingAs($user)
+            ->get(route('listening.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where(
+                'mentions.0.suggestion.body',
+                'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+            ));
+    }
+
+    public function test_mentioning_a_baby_is_not_treated_as_their_news(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response([
+                'posts' => [$this->blueskyPost('If I had a baby, I would be terrified.', 'mnv')],
+            ]),
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('listening.store'), [
+                'life_event' => 'baby',
+                'keywords' => 'newborn',
+            ]);
+
+        $this->assertNull(Mention::query()->first()->suggestion);
     }
 
     public function test_a_sensitive_post_is_flagged_and_not_saved_twice(): void
@@ -61,7 +94,9 @@ class ListenSearchTest extends TestCase
         ]);
 
         $this->assertSame(1, Mention::query()->count());
+        $this->assertSame(0, Suggestion::query()->count());
         $this->assertTrue(Mention::query()->first()->sensitive);
+        $this->assertNull(Mention::query()->first()->suggestion);
     }
 
     public function test_loss_searches_are_always_flagged(): void
@@ -79,6 +114,10 @@ class ListenSearchTest extends TestCase
             ->assertRedirect(route('listening.index'));
 
         $this->assertTrue(Mention::query()->first()->sensitive);
+        $this->assertSame(
+            'I\'m so sorry for your loss, Sara. Thinking of you.',
+            Mention::query()->first()->suggestion->body,
+        );
     }
 
     public function test_keywords_are_searched_with_or(): void
@@ -119,6 +158,72 @@ class ListenSearchTest extends TestCase
 
         $this->assertSame(1, Mention::query()->count());
         $this->assertTrue(Mention::query()->first()->sensitive);
+        $this->assertSame(
+            'I\'m so sorry for your loss, Sara. Thinking of you.',
+            Mention::query()->first()->suggestion->body,
+        );
+    }
+
+    public function test_an_approved_reply_is_kept_when_the_post_is_found_again(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response([
+                'posts' => [$this->blueskyPost('We just had a baby last night.', 'abc')],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'baby',
+            'keywords' => 'just had a baby',
+        ]);
+
+        $suggestion = Mention::query()->first()->suggestion;
+        $suggestion->update([
+            'body' => 'Kept by the reviewer.',
+            'status' => SuggestionStatus::Approved,
+        ]);
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'baby',
+            'keywords' => 'just had a baby',
+        ]);
+
+        $suggestion->refresh();
+
+        $this->assertSame('Kept by the reviewer.', $suggestion->body);
+        $this->assertSame(SuggestionStatus::Approved, $suggestion->status);
+    }
+
+    public function test_an_approved_reply_goes_back_to_review_when_the_post_becomes_sensitive(): void
+    {
+        Http::fake([
+            'api.bsky.app/*' => Http::response([
+                'posts' => [$this->blueskyPost('We just had a baby last night.', 'abc')],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'baby',
+            'keywords' => 'just had a baby',
+        ]);
+
+        Mention::query()->first()->suggestion->update([
+            'body' => 'Kept by the reviewer.',
+            'status' => SuggestionStatus::Approved,
+        ]);
+
+        $this->actingAs($user)->post(route('listening.store'), [
+            'life_event' => 'loss',
+        ]);
+
+        $suggestion = Mention::query()->first()->suggestion;
+
+        $this->assertSame('I\'m so sorry for your loss, Sara. Thinking of you.', $suggestion->body);
+        $this->assertSame(SuggestionStatus::New, $suggestion->status);
     }
 
     public function test_a_failed_search_shows_an_error_and_keeps_nothing(): void

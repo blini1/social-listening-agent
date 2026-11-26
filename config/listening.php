@@ -9,13 +9,16 @@ return [
         'business' => ['started my business', 'opened my shop'],
     ],
 
-    'sensitive_phrases' => [
+    'loss_phrases' => [
         'lost my mom',
         'lost my dad',
         'lost my mother',
         'lost my father',
         'passed away',
         'funeral',
+    ],
+
+    'sensitive_phrases' => [
         'in hospital',
     ],
 

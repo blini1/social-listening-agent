@@ -3,12 +3,16 @@
 namespace App\Listening;
 
 use App\Enums\LifeEvent;
+use App\Enums\SuggestionStatus;
 use App\Models\Listen;
 use App\Models\Mention;
 
 class CollectMentions
 {
-    public function __construct(private BlueskyListener $listener) {}
+    public function __construct(
+        private BlueskyListener $listener,
+        private SuggestReply $replies,
+    ) {}
 
     public function collect(Listen $listen): int
     {
@@ -36,8 +40,10 @@ class CollectMentions
 
             if ($mention->wasRecentlyCreated) {
                 $saved++;
+                $this->writeSuggestion($listen, $mention);
             } elseif ($sensitive && ! $mention->sensitive) {
                 $mention->update(['sensitive' => true]);
+                $this->writeSuggestion($listen, $mention);
             }
         }
 
@@ -50,14 +56,60 @@ class CollectMentions
             return true;
         }
 
+        return $this->contains($text, config('listening.loss_phrases'))
+            || $this->contains($text, config('listening.sensitive_phrases'));
+    }
+
+    /**
+     * @param  list<string>  $phrases
+     */
+    private function contains(string $text, array $phrases): bool
+    {
         $haystack = mb_strtolower($text);
 
-        foreach (config('listening.sensitive_phrases') as $phrase) {
+        foreach ($phrases as $phrase) {
             if (str_contains($haystack, mb_strtolower($phrase))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function writeSuggestion(Listen $listen, Mention $mention): void
+    {
+        $body = $this->replies->write($listen, $mention);
+        $suggestion = $mention->suggestion;
+
+        if ($body === null) {
+            return;
+        }
+
+        if ($suggestion === null) {
+            $mention->suggestion()->create([
+                'body' => $body,
+                'status' => SuggestionStatus::New,
+            ]);
+
+            return;
+        }
+
+        if ($suggestion->status === SuggestionStatus::Dismissed) {
+            return;
+        }
+
+        if ($mention->sensitive) {
+            $suggestion->update([
+                'body' => $body,
+                'status' => SuggestionStatus::New,
+                'reviewed_at' => null,
+            ]);
+
+            return;
+        }
+
+        if ($suggestion->status === SuggestionStatus::New) {
+            $suggestion->update(['body' => $body]);
+        }
     }
 }

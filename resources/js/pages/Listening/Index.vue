@@ -24,6 +24,11 @@ type Mention = {
     platform: string;
     sensitive: boolean;
     posted_at: string | null;
+    suggestion: {
+        id: number;
+        body: string;
+        status: 'new' | 'edited' | 'approved' | 'dismissed';
+    } | null;
 };
 
 const props = defineProps<{
@@ -149,6 +154,11 @@ function keywordError(errors: Record<string, string>): string | undefined {
                 </div>
 
                 <p class="text-sm">{{ mention.body }}</p>
+
+                <div v-if="mention.suggestion" class="grid gap-1 border-t pt-2">
+                    <p class="text-xs text-muted-foreground">Suggested reply</p>
+                    <p class="text-sm">{{ mention.suggestion.body }}</p>
+                </div>
 
                 <div
                     class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
