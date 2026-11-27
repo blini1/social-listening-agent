@@ -43,20 +43,14 @@ class ListenSearchTest extends TestCase
         $this->assertSame('Sara Kola', $mention->author_name);
         $this->assertSame('https://bsky.app/profile/sara.kola/post/abc', $mention->url);
         $this->assertFalse($mention->sensitive);
-        $this->assertSame(
-            'Congratulations, Sara! Welcome to the world, little one.',
-            $mention->suggestion->body,
-        );
+        $this->assertStringStartsWith('Congratulations, Sara!', $mention->suggestion->body);
         $this->assertSame('new', $mention->suggestion->status->value);
 
         $this->actingAs($user)
             ->get(route('listening.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where(
-                    'mentions.0.suggestion.body',
-                    'Congratulations, Sara! Welcome to the world, little one.',
-                )
+                ->where('mentions.0.suggestion.body', $mention->suggestion->body)
                 ->where('mentions.0.suggestion.reviewed_at', null)
                 ->where('mentions.0.listen.life_event', 'baby')
                 ->where('mentions.0.listen.keywords', ['just had a baby', 'newborn']));

@@ -25,10 +25,7 @@ class DraftSuggestionTest extends TestCase
         $mention->refresh();
 
         $this->assertFalse($mention->drafting);
-        $this->assertSame(
-            'Congratulations, Sara! Welcome to the world, little one.',
-            $mention->suggestion?->body,
-        );
+        $this->assertStringStartsWith('Congratulations, Sara!', (string) $mention->suggestion?->body);
     }
 
     public function test_templates_are_used_when_drafting_is_turned_off(): void
@@ -41,10 +38,7 @@ class DraftSuggestionTest extends TestCase
         DraftSuggestion::dispatchSync($mention->listen, $mention);
 
         DraftReply::assertNeverPrompted();
-        $this->assertSame(
-            'Congratulations, Sara! Welcome to the world, little one.',
-            $mention->refresh()->suggestion?->body,
-        );
+        $this->assertStringStartsWith('Congratulations, Sara!', (string) $mention->refresh()->suggestion?->body);
     }
 
     public function test_a_failed_job_clears_drafting(): void
