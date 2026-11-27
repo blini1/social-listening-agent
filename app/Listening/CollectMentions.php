@@ -102,6 +102,7 @@ class CollectMentions
             $suggestion->update([
                 'body' => $body,
                 'status' => SuggestionStatus::New,
+                'reviewed_by' => null,
                 'reviewed_at' => null,
             ]);
 

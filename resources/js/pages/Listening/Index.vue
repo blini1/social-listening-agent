@@ -2,6 +2,11 @@
 import { Form, Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import ListenController from '@/actions/App/Http/Controllers/ListenController';
+import {
+    approve,
+    dismiss,
+    update,
+} from '@/actions/App/Http/Controllers/SuggestionController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -37,6 +42,16 @@ const props = defineProps<{
 }>();
 
 const keywords = ref('');
+const editingId = ref<number | null>(null);
+const draft = ref('');
+const copiedId = ref<number | null>(null);
+
+const statusLabel = {
+    new: 'New',
+    edited: 'Edited',
+    approved: 'Approved',
+    dismissed: 'Dismissed',
+} as const;
 
 defineOptions({
     layout: {
@@ -62,6 +77,24 @@ function postedOn(value: string | null): string {
     }
 
     return new Date(value).toLocaleString();
+}
+
+function startEdit(suggestion: NonNullable<Mention['suggestion']>): void {
+    editingId.value = suggestion.id;
+    draft.value = suggestion.body;
+}
+
+function stopEdit(): void {
+    editingId.value = null;
+}
+
+async function copyReply(id: number, body: string): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(body);
+        copiedId.value = id;
+    } catch {
+        copiedId.value = null;
+    }
 }
 
 function keywordError(errors: Record<string, string>): string | undefined {
@@ -155,9 +188,107 @@ function keywordError(errors: Record<string, string>): string | undefined {
 
                 <p class="text-sm">{{ mention.body }}</p>
 
-                <div v-if="mention.suggestion" class="grid gap-1 border-t pt-2">
-                    <p class="text-xs text-muted-foreground">Suggested reply</p>
-                    <p class="text-sm">{{ mention.suggestion.body }}</p>
+                <div v-if="mention.suggestion" class="grid gap-2 border-t pt-2">
+                    <p class="text-xs text-muted-foreground">
+                        Suggested reply ·
+                        {{ statusLabel[mention.suggestion.status] }}
+                    </p>
+
+                    <Form
+                        v-if="editingId === mention.suggestion.id"
+                        v-bind="update.form(mention.suggestion.id)"
+                        class="grid gap-2"
+                        :options="{ preserveScroll: true }"
+                        @success="stopEdit"
+                        v-slot="{ errors, processing }"
+                    >
+                        <textarea
+                            v-model="draft"
+                            name="body"
+                            rows="3"
+                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        />
+                        <InputError :message="errors.body" />
+                        <div class="flex gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                :disabled="processing"
+                            >
+                                Save
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                @click="stopEdit"
+                            >
+                                Cancel
+                            </Button>
+                        </div>
+                    </Form>
+
+                    <template v-else>
+                        <p class="text-sm">{{ mention.suggestion.body }}</p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                @click="startEdit(mention.suggestion)"
+                            >
+                                Edit
+                            </Button>
+                            <Form
+                                v-bind="approve.form(mention.suggestion.id)"
+                                :options="{ preserveScroll: true }"
+                            >
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="outline"
+                                    :disabled="
+                                        mention.suggestion.status === 'approved'
+                                    "
+                                >
+                                    Approve
+                                </Button>
+                            </Form>
+                            <Form
+                                v-bind="dismiss.form(mention.suggestion.id)"
+                                :options="{ preserveScroll: true }"
+                            >
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="outline"
+                                    :disabled="
+                                        mention.suggestion.status ===
+                                        'dismissed'
+                                    "
+                                >
+                                    Dismiss
+                                </Button>
+                            </Form>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                @click="
+                                    copyReply(
+                                        mention.suggestion.id,
+                                        mention.suggestion.body,
+                                    )
+                                "
+                            >
+                                {{
+                                    copiedId === mention.suggestion.id
+                                        ? 'Copied'
+                                        : 'Copy'
+                                }}
+                            </Button>
+                        </div>
+                    </template>
                 </div>
 
                 <div

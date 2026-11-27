@@ -214,6 +214,8 @@ class ListenSearchTest extends TestCase
         Mention::query()->first()->suggestion->update([
             'body' => 'Kept by the reviewer.',
             'status' => SuggestionStatus::Approved,
+            'reviewed_by' => $user->id,
+            'reviewed_at' => now(),
         ]);
 
         $this->actingAs($user)->post(route('listening.store'), [
@@ -224,6 +226,8 @@ class ListenSearchTest extends TestCase
 
         $this->assertSame('I\'m so sorry for your loss, Sara. Thinking of you.', $suggestion->body);
         $this->assertSame(SuggestionStatus::New, $suggestion->status);
+        $this->assertNull($suggestion->reviewed_by);
+        $this->assertNull($suggestion->reviewed_at);
     }
 
     public function test_a_failed_search_shows_an_error_and_keeps_nothing(): void

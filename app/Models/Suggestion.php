@@ -13,11 +13,12 @@ use Illuminate\Support\Carbon;
  * @property int $mention_id
  * @property string $body
  * @property SuggestionStatus $status
+ * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['mention_id', 'body', 'status', 'reviewed_at'])]
+#[Fillable(['mention_id', 'body', 'status', 'reviewed_by', 'reviewed_at'])]
 class Suggestion extends Model
 {
     /**
@@ -37,5 +38,13 @@ class Suggestion extends Model
     public function mention(): BelongsTo
     {
         return $this->belongsTo(Mention::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }
