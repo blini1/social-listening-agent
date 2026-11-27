@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $url
  * @property Carbon|null $posted_at
  * @property bool $sensitive
+ * @property bool $drafting
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
     'url',
     'posted_at',
     'sensitive',
+    'drafting',
 ])]
 class Mention extends Model
 {
@@ -45,6 +47,7 @@ class Mention extends Model
         return [
             'posted_at' => 'datetime',
             'sensitive' => 'boolean',
+            'drafting' => 'boolean',
         ];
     }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
-import { Search } from '@lucide/vue';
+import { Form, Link } from '@inertiajs/vue3';
+import { Search, SlidersHorizontal } from '@lucide/vue';
 import { ref } from 'vue';
 import ListenController from '@/actions/App/Http/Controllers/ListenController';
 import InputError from '@/components/InputError.vue';
@@ -14,10 +14,13 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import type { Pack } from '@/types';
+import { daysLabel } from '@/lib/listening';
+import { edit as editSettings } from '@/routes/listening-settings';
+import type { ListeningSettings, Pack } from '@/types';
 
 const props = defineProps<{
     packs: Pack[];
+    settings: ListeningSettings;
 }>();
 
 const lifeEvent = ref('custom');
@@ -85,6 +88,29 @@ function keywordError(errors: Record<string, string>): string | undefined {
                 <Search v-else class="size-4" />
                 Search
             </Button>
+        </div>
+
+        <div
+            class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-3 text-xs text-muted-foreground"
+        >
+            <span>Up to {{ settings.search_limit }} posts</span>
+            <span aria-hidden="true">·</span>
+            <span>{{ daysLabel(settings.search_days) }}</span>
+            <span aria-hidden="true">·</span>
+            <span>
+                {{
+                    settings.draft_replies
+                        ? 'Drafted replies'
+                        : 'Template replies'
+                }}
+            </span>
+            <Link
+                :href="editSettings()"
+                class="ml-auto inline-flex items-center gap-1.5 font-medium text-foreground hover:underline"
+            >
+                <SlidersHorizontal class="size-3.5" />
+                Search settings
+            </Link>
         </div>
     </Form>
 </template>

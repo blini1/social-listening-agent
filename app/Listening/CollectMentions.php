@@ -3,7 +3,7 @@
 namespace App\Listening;
 
 use App\Enums\LifeEvent;
-use App\Enums\SuggestionStatus;
+use App\Jobs\DraftSuggestion;
 use App\Models\Listen;
 use App\Models\Mention;
 
@@ -11,14 +11,15 @@ class CollectMentions
 {
     public function __construct(
         private BlueskyListener $listener,
-        private SuggestReply $replies,
     ) {}
 
     public function collect(Listen $listen): int
     {
+        $user = $listen->user;
+        $since = $user->search_days !== null ? now()->subDays($user->search_days) : null;
         $saved = 0;
 
-        foreach ($this->listener->search(array_values($listen->keywords)) as $post) {
+        foreach ($this->listener->search(array_values($listen->keywords), $user->search_limit, $since) as $post) {
             $sensitive = $this->isSensitive($listen, $post['body']);
 
             $mention = Mention::query()->firstOrCreate(
@@ -35,15 +36,16 @@ class CollectMentions
                     'url' => $post['url'],
                     'posted_at' => $post['posted_at'],
                     'sensitive' => $sensitive,
+                    'drafting' => true,
                 ],
             );
 
             if ($mention->wasRecentlyCreated) {
                 $saved++;
-                $this->writeSuggestion($listen, $mention);
+                DraftSuggestion::dispatch($listen, $mention);
             } elseif ($sensitive && ! $mention->sensitive) {
-                $mention->update(['sensitive' => true]);
-                $this->writeSuggestion($listen, $mention);
+                $mention->update(['sensitive' => true, 'drafting' => true]);
+                DraftSuggestion::dispatch($listen, $mention);
             }
         }
 
@@ -74,43 +76,5 @@ class CollectMentions
         }
 
         return false;
-    }
-
-    private function writeSuggestion(Listen $listen, Mention $mention): void
-    {
-        $body = $this->replies->write($listen, $mention);
-        $suggestion = $mention->suggestion;
-
-        if ($body === null) {
-            return;
-        }
-
-        if ($suggestion === null) {
-            $mention->suggestion()->create([
-                'body' => $body,
-                'status' => SuggestionStatus::New,
-            ]);
-
-            return;
-        }
-
-        if ($suggestion->status === SuggestionStatus::Dismissed) {
-            return;
-        }
-
-        if ($mention->sensitive) {
-            $suggestion->update([
-                'body' => $body,
-                'status' => SuggestionStatus::New,
-                'reviewed_by' => null,
-                'reviewed_at' => null,
-            ]);
-
-            return;
-        }
-
-        if ($suggestion->status === SuggestionStatus::New) {
-            $suggestion->update(['body' => $body]);
-        }
     }
 }

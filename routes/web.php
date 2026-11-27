@@ -17,6 +17,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
     Route::get('listening', [ListenController::class, 'index'])->name('listening.index');
     Route::post('listening', [ListenController::class, 'store'])->name('listening.store');
+    Route::post('mentions/{mention}/suggestion', [SuggestionController::class, 'store'])->name('suggestions.store');
     Route::patch('suggestions/{suggestion}', [SuggestionController::class, 'update'])->name('suggestions.update');
     Route::post('suggestions/{suggestion}/approve', [SuggestionController::class, 'approve'])->name('suggestions.approve');
     Route::post('suggestions/{suggestion}/dismiss', [SuggestionController::class, 'dismiss'])->name('suggestions.dismiss');

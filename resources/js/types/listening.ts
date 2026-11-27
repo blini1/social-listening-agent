@@ -2,6 +2,14 @@ export type SuggestionStatus = 'new' | 'edited' | 'approved' | 'dismissed';
 
 export type ReviewTab = 'review' | 'approved' | 'dismissed' | 'none';
 
+export type MentionBadge = SuggestionStatus | 'none' | 'sensitive' | 'drafting';
+
+export type ListeningSettings = {
+    draft_replies: boolean;
+    search_limit: number;
+    search_days: number | null;
+};
+
 export type Pack = {
     value: string;
     label: string;
@@ -23,6 +31,7 @@ export type Mention = {
     url: string;
     platform: string;
     sensitive: boolean;
+    drafting: boolean;
     posted_at: string | null;
     listen: {
         id: number;

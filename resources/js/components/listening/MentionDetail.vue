@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner';
 import {
     approve,
     dismiss,
+    store,
     update,
 } from '@/actions/App/Http/Controllers/SuggestionController';
 import InputError from '@/components/InputError.vue';
@@ -14,6 +15,7 @@ import StatusBadge from '@/components/listening/StatusBadge.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { getInitials } from '@/composables/useInitials';
 import { fullDate, platformLabel, timeAgo } from '@/lib/listening';
@@ -22,6 +24,10 @@ import type { Mention, Pack } from '@/types';
 const props = defineProps<{
     mention: Mention;
     packs: Pack[];
+}>();
+
+const emit = defineEmits<{
+    written: [id: number];
 }>();
 
 const limit = 280;
@@ -110,6 +116,14 @@ function save(): void {
     if (suggestion.value) {
         send('patch', update.url(suggestion.value.id), { body: draft.value });
     }
+}
+
+function write(): void {
+    const id = props.mention.id;
+
+    send('post', store.url(id), { body: draft.value }, () =>
+        emit('written', id),
+    );
 }
 
 function approveReply(): void {
@@ -206,14 +220,16 @@ async function copyAndOpen(): Promise<void> {
         <section class="grid gap-3 border-t pt-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                    <h3 class="text-sm font-medium">Suggested reply</h3>
+                    <h3 class="text-sm font-medium">
+                        {{ suggestion ? 'Suggested reply' : 'Your reply' }}
+                    </h3>
                     <StatusBadge
                         v-if="suggestion"
                         :status="suggestion.status"
                     />
                 </div>
                 <span
-                    v-if="suggestion"
+                    v-if="!mention.drafting || suggestion"
                     class="text-xs tabular-nums"
                     :class="countClass"
                 >
@@ -267,9 +283,38 @@ async function copyAndOpen(): Promise<void> {
                 </div>
             </template>
 
-            <p v-else class="text-sm text-muted-foreground">
-                No reply suggested for this post.
+            <p
+                v-else-if="mention.drafting"
+                class="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+                <Spinner />
+                Writing a suggested reply…
             </p>
+
+            <template v-else>
+                <p class="text-sm text-muted-foreground">
+                    No reply was suggested for this post. You can write your
+                    own.
+                </p>
+                <Textarea
+                    :model-value="draft"
+                    rows="4"
+                    placeholder="Write a reply…"
+                    aria-label="Your reply"
+                    @update:model-value="(value) => (draft = String(value))"
+                />
+                <InputError :message="error" />
+
+                <div class="flex justify-end">
+                    <Button
+                        :disabled="busy || draft.trim() === ''"
+                        @click="write"
+                    >
+                        <Spinner v-if="busy" />
+                        Save reply
+                    </Button>
+                </div>
+            </template>
         </section>
     </article>
 </template>

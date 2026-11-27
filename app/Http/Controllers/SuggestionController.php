@@ -3,13 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Enums\SuggestionStatus;
+use App\Http\Requests\StoreSuggestionRequest;
 use App\Http\Requests\UpdateSuggestionRequest;
+use App\Models\Mention;
 use App\Models\Suggestion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class SuggestionController extends Controller
 {
+    public function store(StoreSuggestionRequest $request, Mention $mention): RedirectResponse
+    {
+        $mention->suggestion()->create([
+            'body' => $request->string('body')->toString(),
+            'status' => SuggestionStatus::Edited,
+        ]);
+
+        return to_route('listening.index');
+    }
+
     public function update(UpdateSuggestionRequest $request, Suggestion $suggestion): RedirectResponse
     {
         $suggestion->update([

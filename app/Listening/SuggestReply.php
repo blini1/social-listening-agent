@@ -2,130 +2,125 @@
 
 namespace App\Listening;
 
+use App\Ai\Agents\DraftReply;
 use App\Enums\LifeEvent;
 use App\Models\Listen;
 use App\Models\Mention;
+use Throwable;
 
 class SuggestReply
 {
-    public function write(Listen $listen, Mention $mention): ?string
+    public function write(Listen $listen, Mention $mention, bool $draft = true): ?string
     {
-        $name = $this->name($mention->author_name);
-
-        if ($listen->life_event === LifeEvent::Loss || $this->mentionsADeath($mention->body)) {
-            if ($name === 'there') {
-                return 'I\'m so sorry for your loss. Thinking of you.';
+        if ($draft && filled(config('services.openai.key'))) {
+            try {
+                return app(DraftReply::class)->draft($listen, $mention);
+            } catch (Throwable) {
             }
-
-            return 'I\'m so sorry for your loss, '.$name.'. Thinking of you.';
         }
 
-        if ($mention->sensitive) {
-            return null;
-        }
-
-        $event = $listen->life_event;
-
-        if (! $event instanceof LifeEvent || ! $this->happened($mention->body, $event)) {
-            return null;
-        }
-
-        $lines = [
-            LifeEvent::Baby->value => [
-                'Congratulations! Wishing you all lots of sleep and happy moments.',
-                'Congratulations, %s! Wishing you all lots of sleep and happy moments.',
-            ],
-            LifeEvent::Home->value => [
-                'Congratulations on the new place! Enjoy settling in.',
-                'Congratulations on the new place, %s! Enjoy settling in.',
-            ],
-            LifeEvent::Business->value => [
-                'Congratulations on the new business! Wishing you a strong start.',
-                'Congratulations on the new business, %s! Wishing you a strong start.',
-            ],
-        ][$event->value];
-
-        if ($name === 'there') {
-            return $lines[0];
-        }
-
-        return sprintf($lines[1], $name);
+        return $this->line($listen, $mention);
     }
 
-    private function mentionsADeath(string $text): bool
+    private function line(Listen $listen, Mention $mention): ?string
     {
-        $text = mb_strtolower($text);
+        $text = mb_strtolower($mention->body);
+        $event = $this->event($listen, $text);
 
-        foreach (config('listening.loss_phrases') as $phrase) {
-            if (str_contains($text, mb_strtolower($phrase))) {
-                return true;
+        if ($event === null || ($event !== LifeEvent::Loss && $mention->sensitive)) {
+            return null;
+        }
+
+        $variants = $this->variants($event);
+        $name = $event === LifeEvent::Business ? null : $this->name($mention->author_name);
+
+        return sprintf($variants[$mention->id % count($variants)], $name === null ? '' : ', '.$name);
+    }
+
+    private function event(Listen $listen, string $text): ?LifeEvent
+    {
+        if ($listen->life_event === LifeEvent::Loss || $this->says($text, LifeEvent::Loss)) {
+            return $this->joking($text) ? null : LifeEvent::Loss;
+        }
+
+        $events = $listen->life_event instanceof LifeEvent
+            ? [$listen->life_event]
+            : [LifeEvent::Baby, LifeEvent::Home, LifeEvent::Business];
+
+        foreach ($events as $event) {
+            if ($this->says($text, $event)) {
+                return $event;
+            }
+        }
+
+        return null;
+    }
+
+    private function says(string $text, LifeEvent $event): bool
+    {
+        $possessive = $event === LifeEvent::Loss ? '(?![\'’]s)' : '';
+
+        foreach (config('listening.reply_phrases.'.$event->value) as $phrase) {
+            preg_match_all('/\b'.preg_quote($phrase, '/').'\b'.$possessive.'/u', $text, $matches, PREG_OFFSET_CAPTURE);
+
+            foreach ($matches[0] as [$found, $offset]) {
+                if (! $this->hedged($text, $offset, strlen($found))) {
+                    return true;
+                }
             }
         }
 
         return false;
     }
 
-    private function happened(string $text, LifeEvent $event): bool
+    private function hedged(string $text, int $offset, int $length): bool
     {
-        $text = mb_strtolower($text);
+        $sentence = (string) preg_replace('/^.*[.!?\n]/su', '', substr($text, 0, $offset));
+        $after = substr($text, $offset + $length);
 
-        foreach ($this->phrases($event) as $phrase) {
-            $position = mb_strpos($text, $phrase);
+        return preg_match('/\b(if|wish|would|when|almost|hope|hoping|trying|someday|can[\'’]?t wait)\b/u', $sentence) === 1
+            || preg_match('/^\s+(shower|is due|due)\b/u', $after) === 1;
+    }
 
-            if ($position === false) {
-                continue;
-            }
-
-            $sentenceStart = mb_strrpos(mb_substr($text, 0, $position), '.') ?: 0;
-            $before = mb_substr($text, $sentenceStart, $position - $sentenceStart);
-
-            if (preg_match('/\b(if|wish|would|when)\b/u', $before)) {
-                continue;
-            }
-
-            return true;
-        }
-
-        return false;
+    private function joking(string $text): bool
+    {
+        return preg_match('/\b(lol|lmao|haha\w*)\b|😂|🤣/u', $text) === 1;
     }
 
     /**
      * @return list<string>
      */
-    private function phrases(LifeEvent $event): array
+    private function variants(LifeEvent $event): array
     {
         return match ($event) {
             LifeEvent::Baby => [
-                'we just had a baby',
-                'i just had a baby',
-                'i had just had a baby',
-                'we had a baby',
-                'i had a baby',
-                'our baby',
-                'our newborn',
-                'my newborn',
+                'Congratulations%s! Wishing you all lots of sleep and happy moments.',
+                'Congratulations%s! Welcome to the world, little one.',
+                'Congratulations%s! Enjoy every sleepy, cuddly minute.',
+                'Congratulations%s! How are the first days going?',
             ],
             LifeEvent::Home => [
-                'we bought a house',
-                'i bought a house',
-                'our first home',
-                'my first home',
+                'Congratulations on the new place%s! Enjoy settling in.',
+                'Congratulations%s! Wishing you many happy years in your new home.',
+                'Congratulations on the new home%s! Has it started to feel like yours yet?',
             ],
             LifeEvent::Business => [
-                'started my business',
-                'i opened my shop',
-                'we opened our shop',
+                'Congratulations on the new business! Wishing you a strong start.',
+                'Congratulations on taking the leap! Wishing you a great first year.',
+                'Congratulations on the launch! What made you decide to go for it?',
             ],
-            LifeEvent::Loss => [],
+            LifeEvent::Loss => [
+                'I\'m so sorry for your loss%s. Thinking of you.',
+            ],
         };
     }
 
-    private function name(string $authorName): string
+    private function name(string $authorName): ?string
     {
         $first = strtok(trim($authorName), ' ');
 
         if (! is_string($first) || ! preg_match('/^\p{Lu}\p{Ll}+$/u', $first) || in_array($first, ['The', 'Mr', 'Mrs', 'Ms'], true)) {
-            return 'there';
+            return null;
         }
 
         return $first;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
-import { useMediaQuery } from '@vueuse/core';
-import { computed, ref } from 'vue';
+import { Head, usePoll } from '@inertiajs/vue3';
+import { useMediaQuery, useMounted } from '@vueuse/core';
+import { computed, onMounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import ListeningSearch from '@/components/listening/ListeningSearch.vue';
 import MentionDetail from '@/components/listening/MentionDetail.vue';
@@ -13,14 +13,17 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { tabFor } from '@/lib/listening';
 import { index } from '@/routes/listening';
-import type { Mention, Pack, ReviewTab } from '@/types';
+import type { ListeningSettings, Mention, Pack, ReviewTab } from '@/types';
 
 const props = defineProps<{
     packs: Pack[];
+    settings: ListeningSettings;
     mentions: Mention[];
+    drafting: number;
 }>();
 
 defineOptions({
@@ -61,6 +64,45 @@ const tab = ref<ReviewTab>('review');
 const selectedId = ref<number | null>(null);
 const sheetOpen = ref(false);
 const isDesktop = useMediaQuery('(min-width: 1024px)');
+const mounted = useMounted();
+const lastChange = ref(0);
+
+const { start, stop, polling } = usePoll(
+    3000,
+    {
+        only: ['mentions', 'drafting'],
+        onFinish: () => {
+            if (Date.now() - lastChange.value > 120_000) {
+                stop();
+            }
+        },
+    },
+    { autoStart: false },
+);
+
+function follow(count: number): void {
+    if (count === 0) {
+        stop();
+
+        return;
+    }
+
+    lastChange.value = Date.now();
+    start();
+}
+
+onMounted(() => follow(props.drafting));
+watch(() => props.drafting, follow);
+
+const draftingText = computed(() => {
+    const posts = props.drafting === 1 ? '1 post' : `${props.drafting} posts`;
+
+    if (polling.value || !mounted.value) {
+        return `Writing suggested replies for ${posts}…`;
+    }
+
+    return `Replies for ${posts} are still being written. Refresh the page to check again.`;
+});
 
 const counts = computed(() => {
     const totals: Record<ReviewTab, number> = {
@@ -103,6 +145,11 @@ function chooseTab(value: string | number): void {
     selectedId.value = null;
 }
 
+function showWritten(id: number): void {
+    tab.value = 'review';
+    selectedId.value = id;
+}
+
 function select(id: number): void {
     selectedId.value = id;
 
@@ -121,7 +168,16 @@ function select(id: number): void {
             description="Find public posts about life events and review suggested replies."
         />
 
-        <ListeningSearch :packs="packs" />
+        <ListeningSearch :packs="packs" :settings="settings" />
+
+        <div
+            v-if="drafting > 0"
+            class="flex items-center gap-2 text-sm text-muted-foreground"
+            role="status"
+        >
+            <Spinner v-if="polling || !mounted" />
+            {{ draftingText }}
+        </div>
 
         <div
             v-if="mentions.length === 0"
@@ -175,6 +231,7 @@ function select(id: number): void {
                         v-if="selected"
                         :mention="selected"
                         :packs="packs"
+                        @written="showWritten"
                     />
                     <p
                         v-else
@@ -199,6 +256,7 @@ function select(id: number): void {
                         v-if="sheetMention"
                         :mention="sheetMention"
                         :packs="packs"
+                        @written="showWritten"
                     />
                 </div>
             </SheetContent>

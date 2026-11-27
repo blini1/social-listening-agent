@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\ListeningController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -24,6 +25,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
+
+    Route::get('settings/listening', [ListeningController::class, 'edit'])->name('listening-settings.edit');
+    Route::patch('settings/listening', [ListeningController::class, 'update'])->name('listening-settings.update');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

@@ -92,14 +92,76 @@ class ReviewSuggestionTest extends TestCase
         $this->assertSame(SuggestionStatus::New, $suggestion->refresh()->status);
     }
 
+    public function test_a_reply_can_be_written_for_a_post_without_one(): void
+    {
+        $user = User::factory()->create();
+        $mention = $this->mentionFor($user);
+
+        $this->actingAs($user)
+            ->post(route('suggestions.store', $mention), [
+                'body' => 'Congratulations, Sara! Get some rest when you can.',
+            ])
+            ->assertRedirect(route('listening.index'));
+
+        $suggestion = $mention->refresh()->suggestion;
+
+        $this->assertSame('Congratulations, Sara! Get some rest when you can.', $suggestion?->body);
+        $this->assertSame(SuggestionStatus::Edited, $suggestion->status);
+    }
+
+    public function test_a_written_reply_cannot_be_empty(): void
+    {
+        $user = User::factory()->create();
+        $mention = $this->mentionFor($user);
+
+        $this->actingAs($user)
+            ->post(route('suggestions.store', $mention), ['body' => ''])
+            ->assertSessionHasErrors('body');
+
+        $this->assertNull($mention->refresh()->suggestion);
+    }
+
+    public function test_someone_else_cannot_write_a_reply(): void
+    {
+        $mention = $this->mentionFor(User::factory()->create());
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('suggestions.store', $mention), ['body' => 'Congratulations!'])
+            ->assertForbidden();
+
+        $this->assertNull($mention->refresh()->suggestion);
+    }
+
+    public function test_a_post_with_a_reply_cannot_get_a_second_one(): void
+    {
+        $user = User::factory()->create();
+        $suggestion = $this->suggestionFor($user);
+
+        $this->actingAs($user)
+            ->post(route('suggestions.store', $suggestion->mention), ['body' => 'Congratulations!'])
+            ->assertForbidden();
+
+        $this->assertSame(1, Suggestion::query()->count());
+    }
+
     private function suggestionFor(User $user): Suggestion
+    {
+        return Suggestion::query()->create([
+            'mention_id' => $this->mentionFor($user)->id,
+            'body' => 'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+            'status' => SuggestionStatus::New,
+        ]);
+    }
+
+    private function mentionFor(User $user): Mention
     {
         $listen = Listen::query()->create([
             'user_id' => $user->id,
             'life_event' => LifeEvent::Baby,
             'keywords' => ['just had a baby'],
         ]);
-        $mention = Mention::query()->create([
+
+        return Mention::query()->create([
             'listen_id' => $listen->id,
             'user_id' => $user->id,
             'platform' => 'bluesky',
@@ -109,12 +171,6 @@ class ReviewSuggestionTest extends TestCase
             'body' => 'We just had a baby last night.',
             'url' => 'https://bsky.app/profile/sara.kola/post/example',
             'sensitive' => false,
-        ]);
-
-        return Suggestion::query()->create([
-            'mention_id' => $mention->id,
-            'body' => 'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
-            'status' => SuggestionStatus::New,
         ]);
     }
 }

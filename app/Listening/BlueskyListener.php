@@ -2,6 +2,7 @@
 
 namespace App\Listening;
 
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -14,7 +15,7 @@ class BlueskyListener
      *
      * @throws RequestException
      */
-    public function search(array $keywords): array
+    public function search(array $keywords, int $limit = 20, ?CarbonInterface $since = null): array
     {
         $query = collect($keywords)
             ->map(fn (string $keyword): string => '"'.str_replace('"', '', $keyword).'"')
@@ -23,11 +24,12 @@ class BlueskyListener
         $response = Http::baseUrl('https://api.bsky.app/xrpc')
             ->acceptJson()
             ->timeout(10)
-            ->get('app.bsky.feed.searchPosts', [
+            ->get('app.bsky.feed.searchPosts', array_filter([
                 'q' => $query,
                 'sort' => 'latest',
-                'limit' => 20,
-            ])
+                'limit' => $limit,
+                'since' => $since?->toIso8601ZuluString(),
+            ]))
             ->throw();
 
         $posts = [];

@@ -18,13 +18,20 @@ class ListenController extends Controller
 {
     public function index(Request $request): Response
     {
+        $user = $request->user();
+
         return Inertia::render('Listening/Index', [
             'packs' => collect(LifeEvent::cases())->map(fn (LifeEvent $event): array => [
                 'value' => $event->value,
                 'label' => $event->label(),
                 'keywords' => config('listening.packs.'.$event->value, []),
             ])->values(),
-            'mentions' => $request->user()
+            'settings' => [
+                'draft_replies' => $user->draft_replies && filled(config('services.openai.key')),
+                'search_limit' => $user->search_limit,
+                'search_days' => $user->search_days,
+            ],
+            'mentions' => $user
                 ->mentions()
                 ->with([
                     'listen:id,life_event,keywords',
@@ -32,8 +39,8 @@ class ListenController extends Controller
                 ])
                 ->latest('posted_at')
                 ->latest('id')
-                ->limit(50)
-                ->get(['id', 'listen_id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'posted_at']),
+                ->get(['id', 'listen_id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'drafting', 'posted_at']),
+            'drafting' => $user->mentions()->where('drafting', true)->count(),
         ]);
     }
 

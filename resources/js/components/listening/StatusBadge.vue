@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
-import type { SuggestionStatus } from '@/types';
+import type { MentionBadge } from '@/types';
 
 const props = defineProps<{
-    status: SuggestionStatus | 'none' | 'sensitive';
+    status: MentionBadge;
 }>();
 
 const badges = {
@@ -31,6 +31,10 @@ const badges = {
     none: {
         label: 'No reply',
         class: 'text-muted-foreground',
+    },
+    drafting: {
+        label: 'Writing reply',
+        class: 'animate-pulse text-muted-foreground',
     },
 } as const;
 

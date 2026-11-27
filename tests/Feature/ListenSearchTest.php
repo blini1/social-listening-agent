@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\SuggestionStatus;
+use App\Jobs\DraftSuggestion;
 use App\Models\Listen;
 use App\Models\Mention;
 use App\Models\Suggestion;
@@ -10,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -42,7 +44,7 @@ class ListenSearchTest extends TestCase
         $this->assertSame('https://bsky.app/profile/sara.kola/post/abc', $mention->url);
         $this->assertFalse($mention->sensitive);
         $this->assertSame(
-            'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+            'Congratulations, Sara! Welcome to the world, little one.',
             $mention->suggestion->body,
         );
         $this->assertSame('new', $mention->suggestion->status->value);
@@ -53,7 +55,7 @@ class ListenSearchTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where(
                     'mentions.0.suggestion.body',
-                    'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+                    'Congratulations, Sara! Welcome to the world, little one.',
                 )
                 ->where('mentions.0.suggestion.reviewed_at', null)
                 ->where('mentions.0.listen.life_event', 'baby')
@@ -261,6 +263,105 @@ class ListenSearchTest extends TestCase
             ]);
 
         $this->assertSame(0, Listen::query()->count());
+    }
+
+    public function test_a_search_queues_a_reply_for_each_new_post(): void
+    {
+        Queue::fake();
+
+        Http::fake([
+            'api.bsky.app/*' => Http::response([
+                'posts' => [
+                    $this->blueskyPost('We just had a baby last night.', 'abc'),
+                    $this->blueskyPost('Our newborn came home today.', 'def'),
+                ],
+            ]),
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('listening.store'), [
+                'life_event' => 'baby',
+                'keywords' => 'just had a baby',
+            ]);
+
+        Queue::assertPushed(DraftSuggestion::class, 2);
+        $this->assertSame(2, Mention::query()->where('drafting', true)->count());
+        $this->assertSame(0, Suggestion::query()->count());
+    }
+
+    public function test_a_search_uses_the_saved_post_limit_and_time_range(): void
+    {
+        $this->travelTo('2026-11-27 12:00:00');
+
+        Http::fake([
+            'api.bsky.app/*' => Http::response(['posts' => []]),
+        ]);
+
+        $this->actingAs(User::factory()->create(['search_limit' => 5, 'search_days' => 7]))
+            ->post(route('listening.store'), [
+                'life_event' => 'baby',
+                'keywords' => 'newborn',
+            ]);
+
+        Http::assertSent(function (Request $request): bool {
+            return $request['limit'] === 5 && $request['since'] === '2026-11-20T12:00:00Z';
+        });
+    }
+
+    public function test_the_page_counts_posts_waiting_for_a_reply(): void
+    {
+        $user = User::factory()->create();
+        $listen = Listen::query()->create([
+            'user_id' => $user->id,
+            'life_event' => 'baby',
+            'keywords' => ['newborn'],
+        ]);
+        Mention::query()->create([
+            'listen_id' => $listen->id,
+            'user_id' => $user->id,
+            'platform' => 'bluesky',
+            'external_id' => 'at://did/post/waiting',
+            'author_name' => 'Sara Kola',
+            'author_handle' => 'sara.kola',
+            'body' => 'We just had a baby last night.',
+            'url' => 'https://bsky.app/profile/sara.kola/post/waiting',
+            'sensitive' => false,
+            'drafting' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('listening.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('drafting', 1)
+                ->where('mentions.0.drafting', true));
+    }
+
+    public function test_the_page_shows_every_saved_post(): void
+    {
+        $user = User::factory()->create();
+        $listen = Listen::query()->create([
+            'user_id' => $user->id,
+            'life_event' => 'baby',
+            'keywords' => ['newborn'],
+        ]);
+
+        foreach (range(1, 60) as $number) {
+            Mention::query()->create([
+                'listen_id' => $listen->id,
+                'user_id' => $user->id,
+                'platform' => 'bluesky',
+                'external_id' => 'at://did/post/'.$number,
+                'author_name' => 'Sara Kola',
+                'author_handle' => 'sara.kola',
+                'body' => 'We just had a baby last night.',
+                'url' => 'https://bsky.app/profile/sara.kola/post/'.$number,
+                'sensitive' => false,
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('listening.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('mentions', 60));
     }
 
     /**
