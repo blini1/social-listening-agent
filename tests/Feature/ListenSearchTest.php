@@ -50,10 +50,14 @@ class ListenSearchTest extends TestCase
         $this->actingAs($user)
             ->get(route('listening.index'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->where(
-                'mentions.0.suggestion.body',
-                'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
-            ));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where(
+                    'mentions.0.suggestion.body',
+                    'Congratulations, Sara! Wishing you all lots of sleep and happy moments.',
+                )
+                ->where('mentions.0.suggestion.reviewed_at', null)
+                ->where('mentions.0.listen.life_event', 'baby')
+                ->where('mentions.0.listen.keywords', ['just had a baby', 'newborn']));
     }
 
     public function test_mentioning_a_baby_is_not_treated_as_their_news(): void

@@ -1,57 +1,27 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
-import { ref } from 'vue';
-import ListenController from '@/actions/App/Http/Controllers/ListenController';
-import {
-    approve,
-    dismiss,
-    update,
-} from '@/actions/App/Http/Controllers/SuggestionController';
+import { Head } from '@inertiajs/vue3';
+import { useMediaQuery } from '@vueuse/core';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import ListeningSearch from '@/components/listening/ListeningSearch.vue';
+import MentionDetail from '@/components/listening/MentionDetail.vue';
+import MentionList from '@/components/listening/MentionList.vue';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { tabFor } from '@/lib/listening';
 import { index } from '@/routes/listening';
-
-type Pack = {
-    value: string;
-    label: string;
-    keywords: string[];
-};
-
-type Mention = {
-    id: number;
-    author_name: string;
-    author_handle: string;
-    body: string;
-    url: string;
-    platform: string;
-    sensitive: boolean;
-    posted_at: string | null;
-    suggestion: {
-        id: number;
-        body: string;
-        status: 'new' | 'edited' | 'approved' | 'dismissed';
-    } | null;
-};
+import type { Mention, Pack, ReviewTab } from '@/types';
 
 const props = defineProps<{
     packs: Pack[];
     mentions: Mention[];
 }>();
-
-const keywords = ref('');
-const editingId = ref<number | null>(null);
-const draft = ref('');
-const copiedId = ref<number | null>(null);
-
-const statusLabel = {
-    new: 'New',
-    edited: 'Edited',
-    approved: 'Approved',
-    dismissed: 'Dismissed',
-} as const;
 
 defineOptions({
     layout: {
@@ -64,249 +34,174 @@ defineOptions({
     },
 });
 
-function fillKeywords(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    const pack = props.packs.find((item) => item.value === value);
+const tabs: { value: ReviewTab; label: string; empty: string }[] = [
+    {
+        value: 'review',
+        label: 'To review',
+        empty: 'Nothing is waiting for review.',
+    },
+    {
+        value: 'approved',
+        label: 'Approved',
+        empty: 'No approved replies yet.',
+    },
+    {
+        value: 'dismissed',
+        label: 'Dismissed',
+        empty: 'No dismissed replies.',
+    },
+    {
+        value: 'none',
+        label: 'No reply',
+        empty: 'Every post has a suggested reply.',
+    },
+];
 
-    keywords.value = pack ? pack.keywords.join(', ') : '';
-}
+const tab = ref<ReviewTab>('review');
+const selectedId = ref<number | null>(null);
+const sheetOpen = ref(false);
+const isDesktop = useMediaQuery('(min-width: 1024px)');
 
-function postedOn(value: string | null): string {
-    if (!value) {
-        return '';
+const counts = computed(() => {
+    const totals: Record<ReviewTab, number> = {
+        review: 0,
+        approved: 0,
+        dismissed: 0,
+        none: 0,
+    };
+
+    for (const mention of props.mentions) {
+        totals[tabFor(mention)]++;
     }
 
-    return new Date(value).toLocaleString();
+    return totals;
+});
+
+const visible = computed(() =>
+    props.mentions.filter((mention) => tabFor(mention) === tab.value),
+);
+
+const selected = computed(
+    () =>
+        visible.value.find((mention) => mention.id === selectedId.value) ??
+        visible.value[0] ??
+        null,
+);
+
+const sheetMention = computed(
+    () =>
+        props.mentions.find((mention) => mention.id === selectedId.value) ??
+        null,
+);
+
+const emptyText = computed(
+    () => tabs.find((item) => item.value === tab.value)?.empty ?? '',
+);
+
+function chooseTab(value: string | number): void {
+    tab.value = value as ReviewTab;
+    selectedId.value = null;
 }
 
-function startEdit(suggestion: NonNullable<Mention['suggestion']>): void {
-    editingId.value = suggestion.id;
-    draft.value = suggestion.body;
-}
+function select(id: number): void {
+    selectedId.value = id;
 
-function stopEdit(): void {
-    editingId.value = null;
-}
-
-async function copyReply(id: number, body: string): Promise<void> {
-    try {
-        await navigator.clipboard.writeText(body);
-        copiedId.value = id;
-    } catch {
-        copiedId.value = null;
+    if (!isDesktop.value) {
+        sheetOpen.value = true;
     }
-}
-
-function keywordError(errors: Record<string, string>): string | undefined {
-    return (
-        errors.keywords ??
-        Object.entries(errors).find(([key]) => key.startsWith('keywords.'))?.[1]
-    );
 }
 </script>
 
 <template>
     <Head title="Listening" />
 
-    <div class="flex h-full flex-1 flex-col gap-6 p-4">
+    <div class="flex h-full flex-1 flex-col gap-4 p-4">
         <Heading
             title="Listening"
-            description="Search public posts and save them."
+            description="Find public posts about life events and review suggested replies."
         />
 
-        <Form
-            v-bind="ListenController.store.form()"
-            class="grid max-w-2xl gap-4"
-            v-slot="{ errors, processing }"
+        <ListeningSearch :packs="packs" />
+
+        <div
+            v-if="mentions.length === 0"
+            class="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground"
         >
-            <div class="grid gap-2">
-                <Label for="life_event">Life event</Label>
-                <select
-                    id="life_event"
-                    name="life_event"
-                    class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    @change="fillKeywords"
-                >
-                    <option value="">Custom keywords</option>
-                    <option
-                        v-for="pack in packs"
-                        :key="pack.value"
-                        :value="pack.value"
-                    >
-                        {{ pack.label }}
-                    </option>
-                </select>
-            </div>
+            Run a search to find posts.
+        </div>
 
-            <div class="grid gap-2">
-                <Label for="keywords">Keywords</Label>
-                <Input
-                    id="keywords"
-                    v-model="keywords"
-                    name="keywords"
-                    placeholder="just had a baby, newborn"
-                    required
-                />
-                <InputError :message="keywordError(errors)" />
-            </div>
-
-            <div>
-                <Button type="submit" :disabled="processing">Search</Button>
-            </div>
-        </Form>
-
-        <section class="grid gap-3">
-            <h2 class="text-sm font-medium">Saved posts</h2>
-
-            <p
-                v-if="mentions.length === 0"
-                class="text-sm text-muted-foreground"
+        <template v-else>
+            <Tabs
+                class="overflow-x-auto"
+                :model-value="tab"
+                @update:model-value="chooseTab"
             >
-                No posts yet.
-            </p>
+                <TabsList>
+                    <TabsTrigger
+                        v-for="item in tabs"
+                        :key="item.value"
+                        :value="item.value"
+                    >
+                        {{ item.label }}
+                        <span class="text-muted-foreground tabular-nums">
+                            {{ counts[item.value] }}
+                        </span>
+                    </TabsTrigger>
+                </TabsList>
+            </Tabs>
 
-            <article
-                v-for="mention in mentions"
-                :key="mention.id"
-                class="grid gap-2 rounded-xl border p-4"
+            <div
+                class="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start"
             >
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                    <span class="font-medium">{{ mention.author_name }}</span>
-                    <span class="text-muted-foreground"
-                        >@{{ mention.author_handle }}</span
+                <div class="overflow-hidden rounded-xl border bg-card">
+                    <MentionList
+                        v-if="visible.length > 0"
+                        :mentions="visible"
+                        :selected-id="selected?.id ?? null"
+                        @select="select"
+                    />
+                    <p
+                        v-else
+                        class="p-6 text-center text-sm text-muted-foreground"
                     >
-                    <span class="text-muted-foreground">{{
-                        mention.platform
-                    }}</span>
-                    <span
-                        v-if="mention.sensitive"
-                        class="rounded-md bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                    >
-                        Sensitive
-                    </span>
-                </div>
-
-                <p class="text-sm">{{ mention.body }}</p>
-
-                <div v-if="mention.suggestion" class="grid gap-2 border-t pt-2">
-                    <p class="text-xs text-muted-foreground">
-                        Suggested reply ·
-                        {{ statusLabel[mention.suggestion.status] }}
+                        {{ emptyText }}
                     </p>
-
-                    <Form
-                        v-if="editingId === mention.suggestion.id"
-                        v-bind="update.form(mention.suggestion.id)"
-                        class="grid gap-2"
-                        :options="{ preserveScroll: true }"
-                        @success="stopEdit"
-                        v-slot="{ errors, processing }"
-                    >
-                        <textarea
-                            v-model="draft"
-                            name="body"
-                            rows="3"
-                            class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                        />
-                        <InputError :message="errors.body" />
-                        <div class="flex gap-2">
-                            <Button
-                                type="submit"
-                                size="sm"
-                                :disabled="processing"
-                            >
-                                Save
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                @click="stopEdit"
-                            >
-                                Cancel
-                            </Button>
-                        </div>
-                    </Form>
-
-                    <template v-else>
-                        <p class="text-sm">{{ mention.suggestion.body }}</p>
-                        <div class="flex flex-wrap gap-2">
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                @click="startEdit(mention.suggestion)"
-                            >
-                                Edit
-                            </Button>
-                            <Form
-                                v-bind="approve.form(mention.suggestion.id)"
-                                :options="{ preserveScroll: true }"
-                            >
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    variant="outline"
-                                    :disabled="
-                                        mention.suggestion.status === 'approved'
-                                    "
-                                >
-                                    Approve
-                                </Button>
-                            </Form>
-                            <Form
-                                v-bind="dismiss.form(mention.suggestion.id)"
-                                :options="{ preserveScroll: true }"
-                            >
-                                <Button
-                                    type="submit"
-                                    size="sm"
-                                    variant="outline"
-                                    :disabled="
-                                        mention.suggestion.status ===
-                                        'dismissed'
-                                    "
-                                >
-                                    Dismiss
-                                </Button>
-                            </Form>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                @click="
-                                    copyReply(
-                                        mention.suggestion.id,
-                                        mention.suggestion.body,
-                                    )
-                                "
-                            >
-                                {{
-                                    copiedId === mention.suggestion.id
-                                        ? 'Copied'
-                                        : 'Copy'
-                                }}
-                            </Button>
-                        </div>
-                    </template>
                 </div>
 
                 <div
-                    class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+                    class="hidden rounded-xl border bg-card p-5 lg:sticky lg:top-4 lg:block"
                 >
-                    <span v-if="mention.posted_at">{{
-                        postedOn(mention.posted_at)
-                    }}</span>
-                    <a
-                        :href="mention.url"
-                        class="underline"
-                        target="_blank"
-                        rel="noreferrer"
+                    <MentionDetail
+                        v-if="selected"
+                        :mention="selected"
+                        :packs="packs"
+                    />
+                    <p
+                        v-else
+                        class="py-10 text-center text-sm text-muted-foreground"
                     >
-                        Open post
-                    </a>
+                        Select a post to review.
+                    </p>
                 </div>
-            </article>
-        </section>
+            </div>
+        </template>
+
+        <Sheet v-model:open="sheetOpen">
+            <SheetContent class="w-full overflow-y-auto sm:max-w-lg">
+                <SheetHeader>
+                    <SheetTitle>Review post</SheetTitle>
+                    <SheetDescription>
+                        Read the post and check the suggested reply.
+                    </SheetDescription>
+                </SheetHeader>
+                <div class="px-4 pb-6">
+                    <MentionDetail
+                        v-if="sheetMention"
+                        :mention="sheetMention"
+                        :packs="packs"
+                    />
+                </div>
+            </SheetContent>
+        </Sheet>
     </div>
 </template>

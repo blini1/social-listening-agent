@@ -9,6 +9,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,11 +26,14 @@ class ListenController extends Controller
             ])->values(),
             'mentions' => $request->user()
                 ->mentions()
-                ->with('suggestion:id,mention_id,body,status')
+                ->with([
+                    'listen:id,life_event,keywords',
+                    'suggestion:id,mention_id,body,status,reviewed_at',
+                ])
                 ->latest('posted_at')
                 ->latest('id')
                 ->limit(50)
-                ->get(['id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'posted_at']),
+                ->get(['id', 'listen_id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'posted_at']),
         ]);
     }
 
@@ -50,7 +54,7 @@ class ListenController extends Controller
         if ($saved === 0) {
             $message = 'No new posts for those keywords.';
         } else {
-            $message = $saved.' new post saved.';
+            $message = $saved.' new '.Str::plural('post', $saved).' saved.';
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
