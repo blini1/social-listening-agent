@@ -2,9 +2,16 @@
 
 use App\Http\Controllers\ListenController;
 use App\Http\Controllers\SuggestionController;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', function () {
+    if (Auth::check()) {
+        return to_route('dashboard');
+    }
+
+    return to_route('login');
+})->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
