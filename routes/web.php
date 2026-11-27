@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     if (Auth::check()) {
-        return to_route('dashboard');
+        return to_route('listening.index');
     }
 
     return to_route('login');

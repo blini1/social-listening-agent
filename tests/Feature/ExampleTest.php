@@ -15,10 +15,10 @@ class ExampleTest extends TestCase
         $this->get(route('home'))->assertRedirect(route('login'));
     }
 
-    public function test_the_front_page_sends_a_signed_in_user_to_the_dashboard(): void
+    public function test_the_front_page_sends_a_signed_in_user_to_listening(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('home'))
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('listening.index'));
     }
 }
