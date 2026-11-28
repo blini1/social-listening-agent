@@ -14,7 +14,6 @@ Route::get('/', function () {
 })->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
     Route::get('listening', [ListenController::class, 'index'])->name('listening.index');
     Route::post('listening', [ListenController::class, 'store'])->name('listening.store');
     Route::post('mentions/{mention}/suggestion', [SuggestionController::class, 'store'])->name('suggestions.store');
