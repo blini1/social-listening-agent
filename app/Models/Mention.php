@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $posted_at
  * @property bool $sensitive
  * @property bool $drafting
+ * @property string|null $reply_reason
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -36,6 +37,7 @@ use Illuminate\Support\Carbon;
     'posted_at',
     'sensitive',
     'drafting',
+    'reply_reason',
 ])]
 class Mention extends Model
 {

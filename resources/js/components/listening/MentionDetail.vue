@@ -296,6 +296,12 @@ async function copyAndOpen(): Promise<void> {
                     No reply was suggested for this post. You can write your
                     own.
                 </p>
+                <p
+                    v-if="mention.reply_reason"
+                    class="text-xs text-muted-foreground"
+                >
+                    Reason: {{ mention.reply_reason }}
+                </p>
                 <Textarea
                     :model-value="draft"
                     rows="4"

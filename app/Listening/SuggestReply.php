@@ -10,7 +10,7 @@ use Throwable;
 
 class SuggestReply
 {
-    public function write(Listen $listen, Mention $mention, bool $draft = true): ?string
+    public function write(Listen $listen, Mention $mention, bool $draft = true): Reply
     {
         if ($draft && filled(config('services.openai.key'))) {
             try {
@@ -19,7 +19,7 @@ class SuggestReply
             }
         }
 
-        return $this->line($listen, $mention);
+        return new Reply($this->line($listen, $mention));
     }
 
     private function line(Listen $listen, Mention $mention): ?string

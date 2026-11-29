@@ -39,7 +39,7 @@ class ListenController extends Controller
                 ])
                 ->latest('posted_at')
                 ->latest('id')
-                ->get(['id', 'listen_id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'drafting', 'posted_at']),
+                ->get(['id', 'listen_id', 'author_name', 'author_handle', 'body', 'url', 'platform', 'sensitive', 'drafting', 'reply_reason', 'posted_at']),
             'drafting' => $user->mentions()->where('drafting', true)->count(),
         ]);
     }

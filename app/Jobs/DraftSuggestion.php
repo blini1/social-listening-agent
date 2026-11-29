@@ -23,11 +23,11 @@ class DraftSuggestion implements ShouldQueue
 
     public function handle(SuggestReply $replies): void
     {
-        $body = $replies->write($this->listen, $this->mention, $this->listen->user->draft_replies);
+        $reply = $replies->write($this->listen, $this->mention, $this->listen->user->draft_replies);
 
-        $this->save($body);
+        $this->save($reply->body);
 
-        $this->mention->update(['drafting' => false]);
+        $this->mention->update(['drafting' => false, 'reply_reason' => $reply->reason]);
     }
 
     public function failed(?Throwable $exception): void

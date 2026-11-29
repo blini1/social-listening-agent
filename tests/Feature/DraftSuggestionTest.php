@@ -41,6 +41,24 @@ class DraftSuggestionTest extends TestCase
         $this->assertStringStartsWith('Congratulations, Sara!', (string) $mention->refresh()->suggestion?->body);
     }
 
+    public function test_the_reason_is_saved_when_no_reply_is_suggested(): void
+    {
+        config(['services.openai.key' => 'test']);
+        DraftReply::fake([
+            ['reply' => null, 'reason' => "someone else's news"],
+        ]);
+
+        $mention = $this->waitingMention();
+
+        DraftSuggestion::dispatchSync($mention->listen, $mention);
+
+        $mention->refresh();
+
+        $this->assertFalse($mention->drafting);
+        $this->assertNull($mention->suggestion);
+        $this->assertSame("someone else's news", $mention->reply_reason);
+    }
+
     public function test_a_failed_job_clears_drafting(): void
     {
         $mention = $this->waitingMention();

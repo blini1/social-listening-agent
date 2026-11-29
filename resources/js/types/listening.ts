@@ -32,6 +32,7 @@ export type Mention = {
     platform: string;
     sensitive: boolean;
     drafting: boolean;
+    reply_reason: string | null;
     posted_at: string | null;
     listen: {
         id: number;
